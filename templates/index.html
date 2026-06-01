@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harmony Aged Care — Care Enquiry</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f0f4f8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  header {
+    width: 100%;
+    background: #2d6a4f;
+    color: white;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header .logo { font-size: 22px; }
+  header h1 { font-size: 17px; font-weight: 600; }
+  header p { font-size: 13px; opacity: 0.8; }
+
+  .chat-wrapper {
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 70px);
+    padding: 16px;
+    gap: 12px;
+  }
+
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 4px;
+  }
+
+  .bubble {
+    max-width: 80%;
+    padding: 12px 16px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .bubble.bot {
+    background: white;
+    color: #1a1a2e;
+    border-bottom-left-radius: 4px;
+    align-self: flex-start;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+  .bubble.user {
+    background: #2d6a4f;
+    color: white;
+    border-bottom-right-radius: 4px;
+    align-self: flex-end;
+  }
+  .bubble.typing {
+    background: white;
+    color: #aaa;
+    align-self: flex-start;
+    font-style: italic;
+    font-size: 14px;
+  }
+
+  .result-card {
+    background: white;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+    align-self: stretch;
+  }
+  .result-card h2 { font-size: 16px; color: #2d6a4f; margin-bottom: 12px; }
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .badge.HOT  { background: #fff0f0; color: #c0392b; }
+  .badge.WARM { background: #fff8e1; color: #e67e22; }
+  .badge.NURTURE { background: #e8f5e9; color: #2d6a4f; }
+
+  .lead-summary { font-size: 14px; color: #555; line-height: 1.8; }
+  .lead-summary span { font-weight: 600; color: #333; }
+
+  .action-btn {
+    display: block;
+    width: 100%;
+    margin-top: 16px;
+    padding: 14px;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #2d6a4f;
+    color: white;
+  }
+  .action-btn:hover { background: #245a41; }
+  .action-btn.secondary {
+    background: #f0f4f8;
+    color: #2d6a4f;
+    margin-top: 8px;
+  }
+
+  .input-area {
+    display: flex;
+    gap: 8px;
+    background: white;
+    border-radius: 24px;
+    padding: 8px 8px 8px 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  #userInput {
+    flex: 1;
+    border: none;
+    outline: none;
+    font-size: 15px;
+    background: transparent;
+    color: #1a1a2e;
+  }
+  #sendBtn {
+    background: #2d6a4f;
+    color: white;
+    border: none;
+    border-radius: 20px;
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #sendBtn:disabled { background: #ccc; cursor: default; }
+  #sendBtn:hover:not(:disabled) { background: #245a41; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🌿</div>
+  <div>
+    <h1>Harmony Aged Care</h1>
+    <p>Care Enquiry — Available 24/7</p>
+  </div>
+</header>
+
+<div class="chat-wrapper">
+  <div id="messages"></div>
+
+  <div class="input-area">
+    <input id="userInput" type="text" placeholder="Type your message..." autocomplete="off" />
+    <button id="sendBtn">Send</button>
+  </div>
+</div>
+
+<script>
+  const messages = document.getElementById('messages');
+  const input = document.getElementById('userInput');
+  const sendBtn = document.getElementById('sendBtn');
+  let history = [];
+  let done = false;
+
+  function addBubble(text, role) {
+    const div = document.createElement('div');
+    div.className = `bubble ${role}`;
+    div.textContent = text;
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+    return div;
+  }
+
+  function showTyping() {
+    const div = addBubble('Typing...', 'typing');
+    div.id = 'typing';
+    return div;
+  }
+
+  function removeTyping() {
+    const t = document.getElementById('typing');
+    if (t) t.remove();
+  }
+
+  function showResult(lead, qualification, nextStep) {
+    const labels = { HOT: '🔴 Hot Lead', WARM: '🟡 Warm Lead', NURTURE: '🟢 Nurture' };
+    const nextStepMap = {
+      tour: { btn: '📅 Book a Facility Tour', secondary: '📧 Send Information Pack' },
+      info_pack: { btn: '📧 Send Information Pack + ACAT Guide', secondary: '📅 Book a Tour Instead' },
+      guide: { btn: '📘 Send General Care Guide', secondary: null }
+    };
+
+    const card = document.createElement('div');
+    card.className = 'result-card';
+    const ns = nextStepMap[nextStep] || nextStepMap['guide'];
+
+    card.innerHTML = `
+      <h2>Enquiry Summary</h2>
+      <div class="badge ${qualification}">${labels[qualification] || qualification}</div>
+      <div class="lead-summary">
+        <div>Contact: <span>${lead.name || '—'}</span> · ${lead.phone || '—'}</div>
+        <div>Care for: <span>${lead.care_for || '—'}</span></div>
+        <div>Location: <span>${lead.location || '—'}</span></div>
+        <div>Care type: <span>${lead.care_type || '—'}</span></div>
+        <div>Timeline: <span>${lead.timeline || '—'}</span></div>
+        <div>ACAT status: <span>${lead.acat_status || '—'}</span></div>
+      </div>
+      <button class="action-btn" onclick="alert('✅ Action triggered: ${ns.btn}\\n\\nIn production this would send an email/SMS and notify staff.')">${ns.btn}</button>
+      ${ns.secondary ? `<button class="action-btn secondary" onclick="alert('✅ Alternative action: ${ns.secondary}')">${ns.secondary}</button>` : ''}
+    `;
+    messages.appendChild(card);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  async function sendMessage(userText) {
+    if (done) return;
+    sendBtn.disabled = true;
+
+    if (userText) {
+      addBubble(userText, 'user');
+      history.push({ role: 'user', content: userText });
+    }
+
+    showTyping();
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ history: history.slice(0, -1), message: userText || null })
+      });
+      const data = await res.json();
+      removeTyping();
+
+      addBubble(data.reply, 'bot');
+      history.push({ role: 'assistant', content: data.reply });
+
+      if (data.done) {
+        done = true;
+        input.disabled = true;
+        sendBtn.disabled = true;
+        setTimeout(() => showResult(data.lead, data.qualification, data.next_step), 600);
+      }
+    } catch (e) {
+      removeTyping();
+      addBubble('Sorry, something went wrong. Please try again.', 'bot');
+    }
+
+    if (!done) sendBtn.disabled = false;
+    input.value = '';
+    input.focus();
+  }
+
+  // Start conversation automatically
+  sendMessage(null);
+
+  sendBtn.addEventListener('click', () => {
+    const text = input.value.trim();
+    if (text) sendMessage(text);
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const text = input.value.trim();
+      if (text) sendMessage(text);
+    }
+  });
+</script>
+</body>
+</html>
